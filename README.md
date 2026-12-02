@@ -5,14 +5,10 @@
 
 ## Live demo
 
-**<https://smoores-dev.github.io/anime-inline-repro/>** — it toggles the spacer on its own every couple of seconds,
-no setup needed:
+**<https://smoores-dev.github.io/anime-inline-repro/>**:
 
 - [bug — stock 5.0.0](https://smoores-dev.github.io/anime-inline-repro/?build=stock) (this is the default)
 - [fixed — 5.0.0 + the patch below](https://smoores-dev.github.io/anime-inline-repro/?build=patched)
-
-The banner above the demo states the verdict and the measured distances. `?loop=0` stops the autoplay,
-`?src=<esm url>` runs any other build.
 
 ## Summary
 
