@@ -99,7 +99,7 @@
     const $spacer = $("spacer");
     const textBefore = $chip.previousSibling; // "My name is "
 
-    for (const [id, key] of [["l-stock", "stock"], ["l-patched", "patched"], ["l-cdn", "cdn"]]) {
+    for (const [id, key] of [["l-stock", "stock"], ["l-patched", "patched"]]) {
       $(id).setAttribute("aria-current", String(build === key));
     }
 
@@ -137,18 +137,19 @@
       const maxLabel = Math.max(0, ...labels);
       const maxLine = Math.max(0, ...lines);
       const bug = maxLabel > 1 || maxLine > 1;
+      const result = {
+        build,
+        src,
+        frames: samples.length,
+        labelOffsetFromChip: maxLabel.toFixed(2) + "px",
+        chipOffsetFromItsLine: maxLine.toFixed(2) + "px",
+        innerLabelPositionsWithinAnimation: [...new Set(samples.map((s) => s.labelPos))],
+        verdict: bug ? "BUG" : "in place",
+      }
       console.log(
-        {
-          build,
-          src,
-          frames: samples.length,
-          labelOffsetFromChip: maxLabel.toFixed(2) + "px",
-          chipOffsetFromItsLine: maxLine.toFixed(2) + "px",
-          innerLabelPositionsWithinAnimation: [...new Set(samples.map((s) => s.labelPos))],
-          verdict: bug ? "BUG" : "in place",
-        },
+        result,
       );
-      window.__result = JSON.parse($out.textContent);
+      window.__result = result;
     }
 
     $("go").addEventListener("click", () => {
