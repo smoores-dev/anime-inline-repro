@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>anime.js layout: pinning the child of an inlined element breaks its baseline</title>
+    <style>
+      body {
+        font: 18px/1.6 system-ui, sans-serif;
+        margin: 2rem;
+        color: #222;
+      }
+      .list {
+        position: relative;
+        outline: 1px dashed #bbb;
+        padding: 0.5rem;
+      }
+      .block {
+        padding: 0.25rem 0;
+      }
+      /* An inline-flex atom with an element child, sitting in running text.
+         The chip itself is "inlined" (adjacent text node), its label is not. */
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        vertical-align: baseline;
+        box-sizing: border-box;
+        border: 1px solid #2a9d8f;
+        background: rgba(42, 157, 143, 0.12);
+        padding: 2px 7px;
+        border-radius: 6px;
+      }
+      #out {
+        background: #f4f4f4;
+        padding: 0.75rem;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <p>
+      <button id="go">Toggle the spacer block</button>
+      <span id="variant"></span>
+    </p>
+
+    <div class="list" id="list">
+      <div class="block" id="spacer" hidden>Spacer block: shown, it pushes every block below it down.</div>
+      <div class="block">My name is <span class="chip"><span class="chip__label">Ada</span></span> and I design tools.</div>
+      <div class="block">A second paragraph of plain text that moves by the same amount.</div>
+    </div>
+
+    <p><code>chipBottom - textBottom</code> is measured every frame. It is a constant when the chip keeps its
+      place in the line, and it swings while the animation runs when the chip's baseline is lost.</p>
+    <pre id="out">idle</pre>
+
+    <script type="module">
+      // Default: anime.js 4.5.0 from the CDN. Point ?src= at a local build
+      // (patched or not) to compare, e.g.
+      //   ?src=./anime-unpatched/dist/modules/index.js
+      //   ?src=./anime-patched/dist/modules/index.js
+      const src =
+        new URLSearchParams(location.search).get("src") ||
+        "https://cdn.jsdelivr.net/npm/animejs@4.5.0/+esm";
+
+      const { createLayout } = await import(src);
+
+      const $list = document.getElementById("list");
+      const $spacer = document.getElementById("spacer");
+      const $chip = document.querySelector(".chip");
+      const $label = document.querySelector(".chip__label");
+      const $out = document.getElementById("out");
+      const $variant = document.getElementById("variant");
+      const textBefore = $chip.previousSibling; // "My name is "
+
+      $variant.textContent = "src: " + src;
+
+      const layout = createLayout($list, { duration: 800 });
+
+      const range = document.createRange();
+      range.selectNodeContents(textBefore);
+      const rel = () => $chip.getBoundingClientRect().bottom - range.getBoundingClientRect().bottom;
+      const rest = rel();
+
+      let sampling = false;
+      const samples = [];
+      function tick() {
+        if (sampling) {
+          const cs = getComputedStyle($label);
+          samples.push({
+            rel: +(rel() - rest).toFixed(2),
+            labelPos: cs.position,
+            labelTranslate: cs.translate,
+          });
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+
+      document.getElementById("go").addEventListener("click", () => {
+        samples.length = 0;
+        sampling = true;
+        layout.update(() => {
+          $spacer.hidden = !$spacer.hidden;
+        });
+        setTimeout(() => {
+          sampling = false;
+          const rels = samples.map((s) => s.rel);
+          const positions = [...new Set(samples.map((s) => s.labelPos))];
+          const deviations = rels.map((v) => Math.abs(v));
+          const result = {
+            src,
+            frames: samples.length,
+            baselineReference: "chip.bottom - preceding text.bottom, relative to the resting value",
+            maxChipOffsetFromItsOwnLine: Math.max(...deviations).toFixed(2) + "px",
+            min: Math.min(...rels).toFixed(2),
+            max: Math.max(...rels).toFixed(2),
+            innerLabelPositionsWithinAnimation: positions,
+            verdict: Math.max(...deviations) > 1 ? "BUG: chip left its line" : "chip stayed in its line",
+          };
+          window.__result = result;
+          $out.textContent = JSON.stringify(result, null, 2);
+        }, 1600);
+      });
+    </script>
+  </body>
+</html>
