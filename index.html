@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>anime.js layout: pinning the child of an inlined element breaks its baseline</title>
+    <title>anime.js layout: children of an inlined element are still pinned</title>
     <style>
       body {
         font: 18px/1.6 system-ui, sans-serif;
@@ -49,18 +49,20 @@
       <div class="block">A second paragraph of plain text that moves by the same amount.</div>
     </div>
 
-    <p><code>chipBottom - textBottom</code> is measured every frame. It is a constant when the chip keeps its
-      place in the line, and it swings while the animation runs when the chip's baseline is lost.</p>
+    <p>
+      Measured every frame: <strong>label</strong> = <code>chip__label</code> top-left minus
+      <code>.chip</code> top-left (0 when the label sits inside its chip), and <strong>line</strong> =
+      <code>.chip</code> bottom minus the bottom of the text before it (constant when the chip stays on its line).
+    </p>
     <pre id="out">idle</pre>
 
     <script type="module">
-      // Default: anime.js 4.5.0 from the CDN. Point ?src= at a local build
-      // (patched or not) to compare, e.g.
+      // Default: anime.js 5.0.0 from the CDN. Point ?src= at another build to compare:
       //   ?src=./anime-unpatched/dist/modules/index.js
       //   ?src=./anime-patched/dist/modules/index.js
       const src =
         new URLSearchParams(location.search).get("src") ||
-        "https://cdn.jsdelivr.net/npm/animejs@4.5.0/+esm";
+        "https://cdn.jsdelivr.net/npm/animejs@5.0.0/+esm";
 
       const { createLayout } = await import(src);
 
@@ -78,8 +80,17 @@
 
       const range = document.createRange();
       range.selectNodeContents(textBefore);
-      const rel = () => $chip.getBoundingClientRect().bottom - range.getBoundingClientRect().bottom;
-      const rest = rel();
+
+      // Primary symptom: the label leaves its chip (towards the top-left of the nearest
+      // positioned ancestor, here .list). Secondary: the chip leaves its line.
+      const labelOffset = () => {
+        const c = $chip.getBoundingClientRect();
+        const l = $label.getBoundingClientRect();
+        return Math.hypot(l.left - c.left, l.top - c.top);
+      };
+      const lineOffset = () => $chip.getBoundingClientRect().bottom - range.getBoundingClientRect().bottom;
+      const restLabel = labelOffset();
+      const restLine = lineOffset();
 
       let sampling = false;
       const samples = [];
@@ -87,9 +98,9 @@
         if (sampling) {
           const cs = getComputedStyle($label);
           samples.push({
-            rel: +(rel() - rest).toFixed(2),
+            label: +(labelOffset() - restLabel).toFixed(2),
+            line: +(lineOffset() - restLine).toFixed(2),
             labelPos: cs.position,
-            labelTranslate: cs.translate,
           });
         }
         requestAnimationFrame(tick);
@@ -104,18 +115,15 @@
         });
         setTimeout(() => {
           sampling = false;
-          const rels = samples.map((s) => s.rel);
-          const positions = [...new Set(samples.map((s) => s.labelPos))];
-          const deviations = rels.map((v) => Math.abs(v));
+          const labels = samples.map((s) => Math.abs(s.label));
+          const lines = samples.map((s) => Math.abs(s.line));
           const result = {
             src,
             frames: samples.length,
-            baselineReference: "chip.bottom - preceding text.bottom, relative to the resting value",
-            maxChipOffsetFromItsOwnLine: Math.max(...deviations).toFixed(2) + "px",
-            min: Math.min(...rels).toFixed(2),
-            max: Math.max(...rels).toFixed(2),
-            innerLabelPositionsWithinAnimation: positions,
-            verdict: Math.max(...deviations) > 1 ? "BUG: chip left its line" : "chip stayed in its line",
+            labelOffsetFromChip: Math.max(...labels).toFixed(2) + "px",
+            chipOffsetFromItsLine: Math.max(...lines).toFixed(2) + "px",
+            innerLabelPositionsWithinAnimation: [...new Set(samples.map((s) => s.labelPos))],
+            verdict: Math.max(...labels) > 1 || Math.max(...lines) > 1 ? "BUG" : "in place",
           };
           window.__result = result;
           $out.textContent = JSON.stringify(result, null, 2);
