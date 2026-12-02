@@ -1,134 +1,173 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>anime.js layout: children of an inlined element are still pinned</title>
-    <style>
-      body {
-        font: 18px/1.6 system-ui, sans-serif;
-        margin: 2rem;
-        color: #222;
-      }
-      .list {
-        position: relative;
-        outline: 1px dashed #bbb;
-        padding: 0.5rem;
-      }
-      .block {
-        padding: 0.25rem 0;
-      }
-      /* An inline-flex atom with an element child, sitting in running text.
-         The chip itself is "inlined" (adjacent text node), its label is not. */
-      .chip {
-        display: inline-flex;
-        align-items: center;
-        vertical-align: baseline;
-        box-sizing: border-box;
-        border: 1px solid #2a9d8f;
-        background: rgba(42, 157, 143, 0.12);
-        padding: 2px 7px;
-        border-radius: 6px;
-      }
-      #out {
-        background: #f4f4f4;
-        padding: 0.75rem;
-        white-space: pre-wrap;
-      }
-    </style>
-  </head>
-  <body>
-    <p>
-      <button id="go">Toggle the spacer block</button>
-      <span id="variant"></span>
-    </p>
 
-    <div class="list" id="list">
-      <div class="block" id="spacer" hidden>Spacer block: shown, it pushes every block below it down.</div>
-      <div class="block">My name is <span class="chip"><span class="chip__label">Ada</span></span> and I design tools.</div>
-      <div class="block">A second paragraph of plain text that moves by the same amount.</div>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>anime.js layout: children of inlined elements are still pinned</title>
+  <style>
+    body {
+      font: 16px/1.6 system-ui, sans-serif;
+      margin: 2rem auto;
+      max-width: 60rem;
+      color: #222;
+      padding: 0 1rem;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      line-height: 1.35;
+    }
+
+    .switch {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+    }
+
+    .switch a {
+      border: 1px solid #bbb;
+      border-radius: 6px;
+      padding: 0.15rem 0.6rem;
+      text-decoration: none;
+    }
+
+    .switch a[aria-current="true"] {
+      border-color: #111;
+      background: #111;
+      color: #fff;
+    }
+
+    .list {
+      position: relative;
+      outline: 1px dashed #bbb;
+      padding: 0.5rem;
+    }
+
+    .block {
+      padding: 0.25rem 0;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      vertical-align: baseline;
+      box-sizing: border-box;
+      border: 1px solid #2a9d8f;
+      background: rgba(42, 157, 143, 0.12);
+      padding: 2px 7px;
+      border-radius: 6px;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Children of an inlined element are still position-pinned, so they jump to the nearest positioned ancestor</h1>
+
+  <p class="switch">
+    anime build:
+    <a id="l-stock" href="?build=stock">vendored 5.0.0</a>
+    <a id="l-patched" href="?build=patched">vendored 5.0.0 + patch</a>
+    &nbsp;·&nbsp;
+    <button id="go">Toggle the spacer block</button>
+  </p>
+
+  <div class="list" id="list">
+    <div class="block" id="spacer" hidden>Spacer block: shown, it pushes every block below it down.</div>
+    <div class="block">My name is <span class="chip"><span class="chip__label">Ada</span></span> and I design tools.
     </div>
+    <div class="block">A second paragraph of plain text that moves by the same amount.</div>
+  </div>
 
-    <p>
-      Measured every frame: <strong>label</strong> = <code>chip__label</code> top-left minus
-      <code>.chip</code> top-left (0 when the label sits inside its chip), and <strong>line</strong> =
-      <code>.chip</code> bottom minus the bottom of the text before it (constant when the chip stays on its line).
-    </p>
-    <pre id="out">idle</pre>
+  <script type="module">
+    // Relative to this document, so it also works when served under a path (GitHub Pages).
+    const builds = {
+      stock: "./anime-unpatched/dist/modules/index.js",
+      patched: "./anime-patched/dist/modules/index.js",
+    };
+    const params = new URLSearchParams(location.search);
+    const build = params.get("build") || "stock";
+    const src = params.get("src") || builds[build] || builds.stock;
+    const loop = params.get("loop") === "1";
 
-    <script type="module">
-      // Default: anime.js 5.0.0 from the CDN. Point ?src= at another build to compare:
-      //   ?src=./anime-unpatched/dist/modules/index.js
-      //   ?src=./anime-patched/dist/modules/index.js
-      const src =
-        new URLSearchParams(location.search).get("src") ||
-        "https://cdn.jsdelivr.net/npm/animejs@5.0.0/+esm";
+    const {createLayout} = await import(src);
 
-      const { createLayout } = await import(src);
+    const $ = (id) => document.getElementById(id);
+    const $chip = document.querySelector(".chip");
+    const $label = document.querySelector(".chip__label");
+    const $spacer = $("spacer");
+    const textBefore = $chip.previousSibling; // "My name is "
 
-      const $list = document.getElementById("list");
-      const $spacer = document.getElementById("spacer");
-      const $chip = document.querySelector(".chip");
-      const $label = document.querySelector(".chip__label");
-      const $out = document.getElementById("out");
-      const $variant = document.getElementById("variant");
-      const textBefore = $chip.previousSibling; // "My name is "
+    for (const [id, key] of [["l-stock", "stock"], ["l-patched", "patched"], ["l-cdn", "cdn"]]) {
+      $(id).setAttribute("aria-current", String(build === key));
+    }
 
-      $variant.textContent = "src: " + src;
+    const layout = createLayout($("list"), {duration: 800});
 
-      const layout = createLayout($list, { duration: 800 });
+    const range = document.createRange();
+    range.selectNodeContents(textBefore);
+    const labelOffset = () => {
+      const c = $chip.getBoundingClientRect();
+      const l = $label.getBoundingClientRect();
+      return Math.hypot(l.left - c.left, l.top - c.top);
+    };
+    const lineOffset = () => $chip.getBoundingClientRect().bottom - range.getBoundingClientRect().bottom;
+    const restLabel = labelOffset();
+    const restLine = lineOffset();
 
-      const range = document.createRange();
-      range.selectNodeContents(textBefore);
-
-      // Primary symptom: the label leaves its chip (towards the top-left of the nearest
-      // positioned ancestor, here .list). Secondary: the chip leaves its line.
-      const labelOffset = () => {
-        const c = $chip.getBoundingClientRect();
-        const l = $label.getBoundingClientRect();
-        return Math.hypot(l.left - c.left, l.top - c.top);
-      };
-      const lineOffset = () => $chip.getBoundingClientRect().bottom - range.getBoundingClientRect().bottom;
-      const restLabel = labelOffset();
-      const restLine = lineOffset();
-
-      let sampling = false;
-      const samples = [];
-      function tick() {
-        if (sampling) {
-          const cs = getComputedStyle($label);
-          samples.push({
-            label: +(labelOffset() - restLabel).toFixed(2),
-            line: +(lineOffset() - restLine).toFixed(2),
-            labelPos: cs.position,
-          });
-        }
-        requestAnimationFrame(tick);
+    let sampling = false;
+    const samples = [];
+    function tick() {
+      if (sampling) {
+        samples.push({
+          label: Math.abs(labelOffset() - restLabel),
+          line: Math.abs(lineOffset() - restLine),
+          labelPos: getComputedStyle($label).position,
+        });
       }
       requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
 
-      document.getElementById("go").addEventListener("click", () => {
-        samples.length = 0;
-        sampling = true;
-        layout.update(() => {
-          $spacer.hidden = !$spacer.hidden;
-        });
-        setTimeout(() => {
-          sampling = false;
-          const labels = samples.map((s) => Math.abs(s.label));
-          const lines = samples.map((s) => Math.abs(s.line));
-          const result = {
-            src,
-            frames: samples.length,
-            labelOffsetFromChip: Math.max(...labels).toFixed(2) + "px",
-            chipOffsetFromItsLine: Math.max(...lines).toFixed(2) + "px",
-            innerLabelPositionsWithinAnimation: [...new Set(samples.map((s) => s.labelPos))],
-            verdict: Math.max(...labels) > 1 || Math.max(...lines) > 1 ? "BUG" : "in place",
-          };
-          window.__result = result;
-          $out.textContent = JSON.stringify(result, null, 2);
-        }, 1600);
+    function report() {
+      sampling = false;
+      const labels = samples.map((s) => s.label);
+      const lines = samples.map((s) => s.line);
+      const maxLabel = Math.max(0, ...labels);
+      const maxLine = Math.max(0, ...lines);
+      const bug = maxLabel > 1 || maxLine > 1;
+      console.log(
+        {
+          build,
+          src,
+          frames: samples.length,
+          labelOffsetFromChip: maxLabel.toFixed(2) + "px",
+          chipOffsetFromItsLine: maxLine.toFixed(2) + "px",
+          innerLabelPositionsWithinAnimation: [...new Set(samples.map((s) => s.labelPos))],
+          verdict: bug ? "BUG" : "in place",
+        },
+      );
+      window.__result = JSON.parse($out.textContent);
+    }
+
+    $("go").addEventListener("click", () => {
+      samples.length = 0;
+      sampling = true;
+      layout.update(() => {
+        $spacer.hidden = !$spacer.hidden;
       });
-    </script>
-  </body>
+      setTimeout(report, 1000);
+    });
+
+    if (loop) {
+      const cycle = () => {
+        $("go").click();
+        setTimeout(cycle, 2600);
+      };
+      setTimeout(cycle, 400);
+    }
+  </script>
+</body>
+
 </html>

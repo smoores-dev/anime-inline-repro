@@ -16,7 +16,7 @@ const list = args.includes("--no-cdn") ? variants.filter(([, src]) => src) : var
 const browser = await chromium.launch();
 for (const [label, src] of list) {
   const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
-  const url = src ? `${BASE}?src=${encodeURIComponent(src)}` : BASE;
+  const url = src ? `${BASE}?loop=0&src=${encodeURIComponent(src)}` : `${BASE}?loop=0`;
   page.on("pageerror", (e) => console.log(`  [${label}] pageerror:`, String(e).slice(0, 160)));
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#go", { timeout: 30_000 });

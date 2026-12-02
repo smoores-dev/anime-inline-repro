@@ -3,6 +3,17 @@
 **Version:** anime.js 5.0.0
 **Browser:** All
 
+## Live demo
+
+**<https://smoores-dev.github.io/anime-inline-repro/>** — it toggles the spacer on its own every couple of seconds,
+no setup needed:
+
+- [bug — stock 5.0.0](https://smoores-dev.github.io/anime-inline-repro/?build=stock) (this is the default)
+- [fixed — 5.0.0 + the patch below](https://smoores-dev.github.io/anime-inline-repro/?build=patched)
+
+The banner above the demo states the verdict and the measured distances. `?loop=0` stops the autoplay,
+`?src=<esm url>` runs any other build.
+
 ## Summary
 
 The layout API deliberately excludes elements that are adjacent to a text node from
@@ -16,13 +27,9 @@ ancestor.
 
 ## Repro
 
-`index.html` in this folder (single file, anime from the CDN by default):
-
-```
-http://localhost:8123/                                   # animejs@5.0.0 from jsDelivr
-http://localhost:8123/?src=./anime-unpatched/dist/modules/index.js
-http://localhost:8123/?src=./anime-patched/dist/modules/index.js
-```
+Locally: `node serve.mjs 8123`, then open <http://localhost:8123/>. `index.html` is a single file with no build
+step; it loads anime from the vendored `anime-unpatched/` / `anime-patched/` copies, depending on
+`?build=`.
 
 Click "Toggle the spacer block" to see the effect. As the spacer animates in, the `chip__label` "Ada" jumps to the top left of its div, then jumps back once it finishes.
 
@@ -35,16 +42,6 @@ This is the relevant markup:
 ```css
 .chip { display: inline-flex; vertical-align: baseline; box-sizing: border-box; border: 1px solid; padding: 2px 7px; }
 ```
-
-`measure.mjs` samples the page every frame and reports two distances: how far the label gets
-from its chip (primary — it should stay put), and how far the chip gets from its own line of
-text (secondary — absolutizing the label also removes the baseline the inline-flex chip is
-aligned by, so the chip lifts out of the line while the text beside it dips):
-
-| build | label left its chip by | chip left its line by | label `position` during the animation |
-| --- | --- | --- | --- |
-| 5.0.0 (CDN and local) | **96.48 px** | **12.80 px** | `absolute` |
-| 5.0.0 + patch below | **0.00 px** | **0.00 px** | `static` |
 
 ## Cause
 
@@ -95,7 +92,7 @@ const isInlinedSubtree = (node) => {
 +        if (!newNode.hasTransform && !newNode.isInlined && !isInlinedSubtree(newNode)) {
 ```
 
-You can see this in effect with http://localhost:8123/?src=./anime-patched/dist/modules/index.js. The `chip__label` stays
+You can see this in effect with <https://smoores-dev.github.io/anime-inline-repro/?build=patched>. The `chip__label` stays
 in place.
 
 This should be safe — the goal of the `isInlined` check is to ensure that inlined nodes don't transform
@@ -107,9 +104,9 @@ moves with the text by construction.
 
 | file | what |
 | --- | --- |
-| `index.html` | the reproduction, anime 5.0.0 from the CDN unless `?src=` overrides it |
+| `index.html` | the reproduction — `?build=stock\|patched\|cdn` picks the anime build, `?loop=0` stops the autoplay, `?src=<esm url>` runs any other build |
 | `serve.mjs` | `node serve.mjs 8123` |
-| `measure.mjs` | Playwright runner for the table above (needs `@playwright/test`; run it from a folder that resolves it) |
+| `measure.mjs` | Playwright runner for the table above (needs `@playwright/test`; run it from a folder that resolves it; pass a URL to measure a deployed copy) |
 | `anime-unpatched/` | stock anime 5.0.0 |
 | `anime-patched/` | anime 5.0.0 with the patch applied |
 | `animejs-5.0.0-inlined-subtree.patch` | the patch, against 5.0.0 |
